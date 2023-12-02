@@ -37,3 +37,5 @@ python/build/temp.win*
 
 .venv
 __pycache__
+input
+dump
