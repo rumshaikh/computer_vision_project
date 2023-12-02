@@ -16,7 +16,7 @@ import glm
 
 ## path to where the results will be stored
 
-Download_Location = r"/home/eram/Workspaces/jku/computer_vision/AOS/results"  ## Enter path to the directory where you want to save the results.
+Download_Location = r"/home/eram/Workspaces/jku/computer_vision_project/results"  ## Enter path to the directory where you want to save the results.
 print(f"Download_Location: {Download_Location}")
 Integral_Path = os.path.join(
     Download_Location, "integrals"
@@ -43,7 +43,7 @@ if "window" not in locals() or window == None:
 aos = pyaos.PyAOS(w, h, fovDegrees)
 
 
-set_folder = r"/home/eram/Workspaces/jku/computer_vision/AOS/AOS for Drone Swarms/LFR/python/"  # Enter path to your LFR/python directory
+set_folder = r"/home/eram/Workspaces/jku/computer_vision_project/python"  # Enter path to your LFR/python directory
 aos.loadDEM(os.path.join(set_folder, "zero_plane.obj"))
 
 ####################################################################################################################
@@ -167,7 +167,7 @@ imagelist = []
 import glob
 
 for img in sorted(
-    glob.glob(r"Enter path to your images directory" + "/*.png"), key=numericalSort
+    glob.glob(r"/home/eram/Workspaces/jku/computer_vision_project/input/" + "**/*.png"), key=numericalSort
 ):  # Enter path to the images directory which should contain 11 images.
     n = cv2.imread(img)
     imagelist.append(n)
