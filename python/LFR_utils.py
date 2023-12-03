@@ -44,7 +44,8 @@ def pose_to_virtualcamera( vpose ):
     Upvec = glm.vec3(ivp[1])
     FrontVec = glm.vec3(ivp[2])
     lookAt = glm.lookAt(Posvec, Posvec + FrontVec, Upvec)
-    return np.asarray(glm.transpose(lookAt))
+    lookAt_asarray = np.asarray(lookAt)
+    return lookAt_asarray
 
 
 
