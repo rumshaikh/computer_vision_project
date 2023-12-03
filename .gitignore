@@ -39,3 +39,4 @@ python/build/temp.win*
 __pycache__
 input
 dump
+results
