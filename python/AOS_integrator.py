@@ -10,9 +10,7 @@ from LFR_utils import (
     init_window,
 )
 
-# import LFR_utils as utils
 import pyaos
-# import glm
 
 
 ####################################################################################################################
@@ -57,7 +55,7 @@ def divide_by_alpha(rimg2):
     return rimg2[:, :, :3] / a
 
 
-def AOS_integrator(height):
+def AOS_integrator(focal_planes):
     ## path to where the results will be stored
 
     #############################Start the AOS Renderer###############################################################
@@ -148,18 +146,17 @@ def AOS_integrator(height):
         imagelist[i : i + batch_size] for i in range(0, len(imagelist), batch_size)
     ]
 
-    for index, chunk in enumerate(chunks):
-        generate_integral_image(
-            aos,
-            height,
-            site_poses,
-            chunk,
-            index,
-        )
-    pass
+    for focal_plane in focal_planes:
+        for index, chunk in enumerate(chunks):
+            generate_integral_image(
+                aos=aos,
+                focal_plane=focal_plane,
+                site_poses=site_poses,
+                chunk=chunk,
+                index=index,
+            )
 
-
-def generate_integral_image(aos, height, site_poses, chunk, index):
+def generate_integral_image(aos, focal_plane, site_poses, chunk, index):
     Download_Location = r"/home/eram/Workspaces/jku/computer_vision_project/results"  ## Enter path to the directory where you want to save the results.
     Integral_Path = os.path.join(
         Download_Location, "integrals"
@@ -172,7 +169,6 @@ def generate_integral_image(aos, height, site_poses, chunk, index):
         print(f"The directory '{Integral_Path}' already exists.")
 
     render_fov = 50
-    Focal_plane = height  # Focal plane is set to the ground so it is zero.
     center_index = 5  # this is important, this will be the pose index at which the integration should happen. For example if you have 5 images, lets say you want to integrate all 5 images to the second image position. Then your center_index is 1 as index starts from zero.
 
     aos.clearViews()  # Every time you call the renderer you should use this line to clear the previous views
@@ -180,15 +176,15 @@ def generate_integral_image(aos, height, site_poses, chunk, index):
         aos.addView(
             chunk[i], site_poses[i], "DEM BlobTrack"
         )  # Here we are adding images to the renderer one by one.
-    aos.setDEMTransform([0, 0, Focal_plane])
+    aos.setDEMTransform([0, 0, focal_plane])
 
     proj_RGBimg = aos.render(
         pose_to_virtualcamera(site_poses[center_index]), render_fov
     )
     tmp_RGB = divide_by_alpha(proj_RGBimg)
     cv2.imwrite(
-        os.path.join(Integral_Path, f"integral_{index}.png"), tmp_RGB
+        os.path.join(Integral_Path, f"integral_{index}_at_focal_plane_{focal_plane}.png"), tmp_RGB
     )  # Final result. Check the integral result in the integrals folder.
 
 
-AOS_integrator(height=0)
+AOS_integrator(focal_planes=[0, -0.9, -1.8])
