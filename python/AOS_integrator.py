@@ -225,7 +225,7 @@ def AOS_integrator(focal_planes):
 
     for chunk in chunks:
         for simulation_list in chunk:
-            if len(simulation_list["samples"]) != 0:
+            if simulation_list["should_iterate"]:
                 for focal_plane in focal_planes:
                     generate_integral_image(
                         aos=aos,
