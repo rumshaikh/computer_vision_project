@@ -55,7 +55,9 @@ def divide_by_alpha(rimg2):
     a = np.stack((rimg2[:, :, 3], rimg2[:, :, 3], rimg2[:, :, 3]), axis=-1)
     return rimg2[:, :, :3] / a
 
-
+"""
+Checks if all 13 files are present in each simulation
+"""
 def filter_valid_simulations(dir_path, batch_size):
     import re
     import os
@@ -68,9 +70,9 @@ def filter_valid_simulations(dir_path, batch_size):
         parts[1::2] = map(int, parts[1::2])
         return parts
 
-    thermal_pattern = re.compile(r"(\d+)_(\d+)_pose_([0-9](0?))_thermal.png")
-    ground_truth_pattern = re.compile(r"(\d+)_(\d+)_GT_pose_([0-9](0?))_thermal.png")
-    text_pattern = re.compile(r"(\d+)_(\d+)_Parameters.txt")
+    thermal_pattern = re.compile(r"(\d+)_(\d+)_pose_([0-9](0?))_thermal\.png")
+    ground_truth_pattern = re.compile(r"(\d+)_(\d+)_GT_pose_([0-9](0?))_thermal\.png")
+    text_pattern = re.compile(r"(\d+)_(\d+)_Parameters\.txt")
 
     input_files_glob = glob.glob(f"{dir_path}/*")
 
@@ -96,9 +98,9 @@ def filter_valid_simulations(dir_path, batch_size):
         set_index = match.group(2) if match else None
 
         set_index_samples_pattern = re.compile(
-            rf"(\d+)_{set_index}_pose_([0-9](0?))_thermal.png"
+            rf"(\d+)_{set_index}_pose_([0-9](0?))_thermal\.png"
         )
-        set_index_text_pattern = re.compile(rf"(\d+)_{set_index}_Parameters.txt")
+        set_index_text_pattern = re.compile(rf"(\d+)_{set_index}_Parameters\.txt")
 
         if set_index is not None:
             samples_for_gt = [
@@ -143,14 +145,12 @@ def filter_valid_simulations(dir_path, batch_size):
             if iteration_count % 100 == 0:
                 time.sleep(0.25)
 
-    # for item in iterator:  # item is a dictionary
-    #     if item['should_iterate']:
-    #         image_dict[item['set_index']] = [cv2.imread(s) for s in item['samples']]
-
     return valid_simulations
 
 
 def AOS_integrator(focal_planes):
+    import time
+
     def chunkify_iterator(list, size=100):
         for i in range(0, len(list), size):
             yield list[i : i + size]
@@ -221,11 +221,32 @@ def AOS_integrator(focal_planes):
 
     #############################Read the generated images from the simulator and store in a list ###############################################################
 
-    chunks = chunkify_iterator(valid_simulations)
+    # for simulation_list in valid_simulations:
+    #     if simulation_list["should_iterate"]:
+    #         for focal_plane in focal_planes:
+    #             generate_integral_image(
+    #                 aos=aos,
+    #                 focal_plane=focal_plane,
+    #                 site_poses=site_poses,
+    #                 chunk=simulation_list["samples"],
+    #                 simulation_list_file_name=simulation_list[
+    #                     "samples_base_filename"
+    #                 ],
+    #                 integral_path=Integral_Path,
+    #             )
+    #         cv2.imwrite(
+    #             os.path.join(
+    #                 Integral_Path, simulation_list["ground_truth_filename"]
+    #             ),
+    #             simulation_list["ground_truth"],
+    #         )
+
+    chunks = chunkify_iterator(list=valid_simulations, size=100)
 
     for chunk in chunks:
         for simulation_list in chunk:
             if simulation_list["should_iterate"]:
+                print(f"Generating integral image for set {simulation_list['set_index']}")
                 for focal_plane in focal_planes:
                     generate_integral_image(
                         aos=aos,
@@ -243,6 +264,7 @@ def AOS_integrator(focal_planes):
                     ),
                     simulation_list["ground_truth"],
                 )
+        time.sleep(0.5)
 
 
 def generate_integral_image(
@@ -251,8 +273,8 @@ def generate_integral_image(
     # Check if the directory already exists
     if not os.path.exists(integral_path):
         os.makedirs(integral_path)
-    else:
-        print(f"The directory '{integral_path}' already exists.")
+    # else:
+    #     print(f"The directory '{integral_path}' already exists.")
 
     render_fov = 50
     center_index = 5  # this is important, this will be the pose index at which the integration should happen. For example if you have 5 images, lets say you want to integrate all 5 images to the second image position. Then your center_index is 1 as index starts from zero.
