@@ -111,7 +111,12 @@ def filter_valid_simulations(dir_path, batch_size):
                     valid_simulations.append(
                         {
                             "set_index": set_index,
-                            "samples": [cv2.imread(sample) for sample in samples_for_gt],
+                            "samples": [
+                                cv2.imread(sample) for sample in samples_for_gt
+                            ],
+                            "samples_base_filename": f"{match.group(1)}_{match.group(2)}",
+                            "ground_truth": cv2.imread(gt),
+                            "ground_truth_filename": filename,
                             "should_iterate": True,
                         }
                     )
@@ -151,6 +156,10 @@ def AOS_integrator(focal_planes):
             yield list[i : i + size]
 
     ## path to where the results will be stored
+    Download_Location = r"/home/eram/Workspaces/jku/computer_vision_project/results"  ## Enter path to the directory where you want to save the results.
+    Integral_Path = os.path.join(
+        Download_Location, "integrals"
+    )  # Note that your results will be saved to this integrals folder.
 
     #############################Start the AOS Renderer###############################################################
     w, h, fovDegrees = (
@@ -216,28 +225,34 @@ def AOS_integrator(focal_planes):
 
     for chunk in chunks:
         for simulation_list in chunk:
-            for focal_plane in focal_planes:
-                if len(simulation_list["samples"]) != 0:
+            if len(simulation_list["samples"]) != 0:
+                for focal_plane in focal_planes:
                     generate_integral_image(
                         aos=aos,
                         focal_plane=focal_plane,
                         site_poses=site_poses,
                         chunk=simulation_list["samples"],
-                        index=simulation_list["set_index"],
+                        simulation_list_file_name=simulation_list[
+                            "samples_base_filename"
+                        ],
+                        integral_path=Integral_Path,
                     )
+                cv2.imwrite(
+                    os.path.join(
+                        Integral_Path, simulation_list["ground_truth_filename"]
+                    ),
+                    simulation_list["ground_truth"],
+                )
 
 
-def generate_integral_image(aos, focal_plane, site_poses, chunk, index):
-    Download_Location = r"/home/eram/Workspaces/jku/computer_vision_project/results"  ## Enter path to the directory where you want to save the results.
-    Integral_Path = os.path.join(
-        Download_Location, "integrals"
-    )  # Note that your results will be saved to this integrals folder.
-
+def generate_integral_image(
+    aos, chunk, focal_plane, integral_path, simulation_list_file_name, site_poses
+):
     # Check if the directory already exists
-    if not os.path.exists(Integral_Path):
-        os.makedirs(Integral_Path)
+    if not os.path.exists(integral_path):
+        os.makedirs(integral_path)
     else:
-        print(f"The directory '{Integral_Path}' already exists.")
+        print(f"The directory '{integral_path}' already exists.")
 
     render_fov = 50
     center_index = 5  # this is important, this will be the pose index at which the integration should happen. For example if you have 5 images, lets say you want to integrate all 5 images to the second image position. Then your center_index is 1 as index starts from zero.
@@ -255,7 +270,8 @@ def generate_integral_image(aos, focal_plane, site_poses, chunk, index):
     tmp_RGB = divide_by_alpha(proj_RGBimg)
     cv2.imwrite(
         os.path.join(
-            Integral_Path, f"integral_{index}_at_focal_plane_{focal_plane}.png"
+            integral_path,
+            f"{simulation_list_file_name}_integral_at_focal_plane_{focal_plane}.png",
         ),
         tmp_RGB,
     )  # Final result. Check the integral result in the integrals folder.
