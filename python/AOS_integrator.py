@@ -146,9 +146,9 @@ def filter_valid_simulations(dir_path, batch_size):
 
 
 def AOS_integrator(focal_planes):
-    def chunkify_iterator(list):
-        for i in range(0, len(list), 100):
-            yield list[i : i + 100]
+    def chunkify_iterator(list, size=100):
+        for i in range(0, len(list), size):
+            yield list[i : i + size]
 
     ## path to where the results will be stored
 
