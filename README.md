@@ -37,3 +37,11 @@ Our software builds on the following code/libraries/tools from:
 - [stb_image](https://github.com/nothings/stb) for reading images
 
 
+## Installation of CUDA
+
+> Reference: https://docs.nvidia.com/cuda/cuda-installation-guide-linux/index.html#network-repo-installation-for-ubuntu
+> 
+> For Ubuntu: https://docs.nvidia.com/cuda/cuda-installation-guide-linux/index.html#prepare-ubuntu
+
+
+
