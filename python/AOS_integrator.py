@@ -55,9 +55,12 @@ def divide_by_alpha(rimg2):
     a = np.stack((rimg2[:, :, 3], rimg2[:, :, 3], rimg2[:, :, 3]), axis=-1)
     return rimg2[:, :, :3] / a
 
+
 """
 Checks if all 13 files are present in each simulation
 """
+
+
 def filter_valid_simulations(dir_path, batch_size):
     import re
     import os
@@ -91,18 +94,19 @@ def filter_valid_simulations(dir_path, batch_size):
 
     valid_simulations = []
     iteration_count = 0
+
     for gt in ground_truth_glob:
         # This is required to access the name of the file from the glob path to match the regex
         filename = os.path.basename(gt)
         match = re.match(ground_truth_pattern, filename)
         set_index = match.group(2) if match else None
 
-        set_index_samples_pattern = re.compile(
-            rf"(\d+)_{set_index}_pose_([0-9](0?))_thermal\.png"
-        )
-        set_index_text_pattern = re.compile(rf"(\d+)_{set_index}_Parameters\.txt")
-
         if set_index is not None:
+            set_index_samples_pattern = re.compile(
+                rf"(\d+)_{set_index}_pose_([0-9](0?))_thermal\.png"
+            )
+            set_index_text_pattern = re.compile(rf"(\d+)_{set_index}_Parameters\.txt")
+
             samples_for_gt = [
                 f for f in samples_glob if set_index_samples_pattern.search(f)
             ]
@@ -246,7 +250,9 @@ def AOS_integrator(focal_planes):
     for chunk in chunks:
         for simulation_list in chunk:
             if simulation_list["should_iterate"]:
-                print(f"Generating integral image for set {simulation_list['set_index']}")
+                print(
+                    f"Generating integral image for set {simulation_list['set_index']}"
+                )
                 for focal_plane in focal_planes:
                     generate_integral_image(
                         aos=aos,
