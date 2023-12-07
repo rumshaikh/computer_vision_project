@@ -11,6 +11,7 @@ from LFR_utils import (
 )
 
 import pyaos
+import glob
 
 
 ####################################################################################################################
@@ -55,7 +56,100 @@ def divide_by_alpha(rimg2):
     return rimg2[:, :, :3] / a
 
 
+def filter_valid_simulations(dir_path, batch_size):
+    import re
+    import os
+    import time
+
+    numbers = re.compile(r"(\d+)")
+
+    def numericalSort(value):
+        parts = numbers.split(value)
+        parts[1::2] = map(int, parts[1::2])
+        return parts
+
+    thermal_pattern = re.compile(r"(\d+)_(\d+)_pose_([0-9](0?))_thermal.png")
+    ground_truth_pattern = re.compile(r"(\d+)_(\d+)_GT_pose_([0-9](0?))_thermal.png")
+    text_pattern = re.compile(r"(\d+)_(\d+)_Parameters.txt")
+
+    input_files_glob = glob.glob(f"{dir_path}/*")
+
+    samples_glob = sorted(
+        [f for f in input_files_glob if thermal_pattern.search(f)],
+        key=numericalSort,
+    )
+    ground_truth_glob = sorted(
+        [f for f in input_files_glob if ground_truth_pattern.search(f)],
+        key=numericalSort,
+    )
+    text_glob = sorted(
+        [f for f in input_files_glob if text_pattern.search(f)],
+        key=numericalSort,
+    )
+
+    valid_simulations = []
+    iteration_count = 0
+    for gt in ground_truth_glob:
+        # This is required to access the name of the file from the glob path to match the regex
+        filename = os.path.basename(gt)
+        match = re.match(ground_truth_pattern, filename)
+        set_index = match.group(2) if match else None
+
+        set_index_samples_pattern = re.compile(
+            rf"(\d+)_{set_index}_pose_([0-9](0?))_thermal.png"
+        )
+        set_index_text_pattern = re.compile(rf"(\d+)_{set_index}_Parameters.txt")
+
+        if set_index is not None:
+            samples_for_gt = [
+                f for f in samples_glob if set_index_samples_pattern.search(f)
+            ]
+            text_for_gt = [f for f in text_glob if set_index_text_pattern.search(f)]
+
+            if len(text_for_gt) == 1:
+                if len(samples_for_gt) == batch_size:
+                    valid_simulations.append(
+                        {
+                            "set_index": set_index,
+                            "samples": [cv2.imread(sample) for sample in samples_for_gt],
+                            "should_iterate": True,
+                        }
+                    )
+                else:
+                    valid_simulations.append(
+                        {
+                            "set_index": set_index,
+                            "samples": [],
+                            "should_iterate": False,
+                            "reason": "11 images not present",
+                        }
+                    )
+            else:
+                valid_simulations.append(
+                    {
+                        "set_index": set_index,
+                        "samples": [],
+                        "should_iterate": False,
+                        "reason": "Text file not present",
+                    }
+                )
+
+            iteration_count = iteration_count + 1
+            if iteration_count % 100 == 0:
+                time.sleep(0.25)
+
+    # for item in iterator:  # item is a dictionary
+    #     if item['should_iterate']:
+    #         image_dict[item['set_index']] = [cv2.imread(s) for s in item['samples']]
+
+    return valid_simulations
+
+
 def AOS_integrator(focal_planes):
+    def chunkify_iterator(list):
+        for i in range(0, len(list), 100):
+            yield list[i : i + 100]
+
     ## path to where the results will be stored
 
     #############################Start the AOS Renderer###############################################################
@@ -75,8 +169,11 @@ def AOS_integrator(focal_planes):
 
     ########################## Below we generate the poses for rendering #####################################
     # This is based on how renderer is implemented.
-
     batch_size = 11  # Or just the number of images
+    # Define the directory
+    dir_path = "/home/eram/Workspaces/jku/computer_vision_project/input_10"
+
+    valid_simulations = filter_valid_simulations(dir_path, batch_size)
 
     # ref_loc is the reference location or the poses of the images. The poses are the same for the dataset and therefore only the images have to be replaced.
 
@@ -115,46 +212,20 @@ def AOS_integrator(focal_planes):
 
     #############################Read the generated images from the simulator and store in a list ###############################################################
 
-    import re
+    chunks = chunkify_iterator(valid_simulations)
 
-    numbers = re.compile(r"(\d+)")
+    for chunk in chunks:
+        for simulation_list in chunk:
+            for focal_plane in focal_planes:
+                if len(simulation_list["samples"]) != 0:
+                    generate_integral_image(
+                        aos=aos,
+                        focal_plane=focal_plane,
+                        site_poses=site_poses,
+                        chunk=simulation_list["samples"],
+                        index=simulation_list["set_index"],
+                    )
 
-    def numericalSort(value):
-        parts = numbers.split(value)
-        parts[1::2] = map(int, parts[1::2])
-        return parts
-
-    imagelist = []
-
-    import glob
-
-    glob_pattern = glob.glob(
-        "/home/eram/Workspaces/jku/computer_vision_project/input/*_*_pose*.png"
-    )
-    sorted_glob_pattern = sorted(
-        [filename for filename in glob_pattern if "GT" not in filename],
-        key=numericalSort,
-    )
-
-    for img in (
-        sorted_glob_pattern
-    ):  # Enter path to the images directory which should contain 11 images.
-        n = cv2.imread(img)
-        imagelist.append(n)
-
-    chunks = [
-        imagelist[i : i + batch_size] for i in range(0, len(imagelist), batch_size)
-    ]
-
-    for focal_plane in focal_planes:
-        for index, chunk in enumerate(chunks):
-            generate_integral_image(
-                aos=aos,
-                focal_plane=focal_plane,
-                site_poses=site_poses,
-                chunk=chunk,
-                index=index,
-            )
 
 def generate_integral_image(aos, focal_plane, site_poses, chunk, index):
     Download_Location = r"/home/eram/Workspaces/jku/computer_vision_project/results"  ## Enter path to the directory where you want to save the results.
@@ -183,8 +254,12 @@ def generate_integral_image(aos, focal_plane, site_poses, chunk, index):
     )
     tmp_RGB = divide_by_alpha(proj_RGBimg)
     cv2.imwrite(
-        os.path.join(Integral_Path, f"integral_{index}_at_focal_plane_{focal_plane}.png"), tmp_RGB
+        os.path.join(
+            Integral_Path, f"integral_{index}_at_focal_plane_{focal_plane}.png"
+        ),
+        tmp_RGB,
     )  # Final result. Check the integral result in the integrals folder.
 
 
 AOS_integrator(focal_planes=[0, -0.9, -1.8])
+# AOS_integrator(focal_planes=[0])
