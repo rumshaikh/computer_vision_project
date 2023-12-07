@@ -108,6 +108,7 @@ def filter_valid_simulations(dir_path, batch_size):
             set_index_text_pattern = re.compile(rf"(\d+)_{set_index}_Parameters\.txt")
 
             samples_for_gt = [
+                # NOTE: @rumshaikh: This operation is very inefficient because for 1000 sets, it iterates for 13000 * 1000 times
                 f for f in samples_glob if set_index_samples_pattern.search(f)
             ]
             text_for_gt = [f for f in text_glob if set_index_text_pattern.search(f)]
