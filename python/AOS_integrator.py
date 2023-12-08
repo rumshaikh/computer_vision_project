@@ -3,6 +3,7 @@ import numpy as np
 import cv2
 import os
 import math
+from concurrent.futures import ThreadPoolExecutor
 from LFR_utils import (
     read_poses_and_images,
     pose_to_virtualcamera,
@@ -56,6 +57,11 @@ def divide_by_alpha(rimg2):
     return rimg2[:, :, :3] / a
 
 
+def chunkify_iterator(list, size=100):
+    for i in range(0, len(list), size):
+        yield list[i : i + size]
+
+
 """
 Checks if all 13 files are present in each simulation
 """
@@ -64,7 +70,6 @@ Checks if all 13 files are present in each simulation
 def filter_valid_simulations(dir_path, batch_size):
     import re
     import os
-    import time
 
     numbers = re.compile(r"(\d+)")
 
@@ -83,6 +88,7 @@ def filter_valid_simulations(dir_path, batch_size):
         [f for f in input_files_glob if thermal_pattern.search(f)],
         key=numericalSort,
     )
+
     ground_truth_glob = sorted(
         [f for f in input_files_glob if ground_truth_pattern.search(f)],
         key=numericalSort,
@@ -93,9 +99,8 @@ def filter_valid_simulations(dir_path, batch_size):
     )
 
     valid_simulations = []
-    iteration_count = 0
 
-    for gt in ground_truth_glob:
+    def process_gt(gt):
         # This is required to access the name of the file from the glob path to match the regex
         filename = os.path.basename(gt)
         match = re.match(ground_truth_pattern, filename)
@@ -106,10 +111,11 @@ def filter_valid_simulations(dir_path, batch_size):
                 rf"(\d+)_{set_index}_pose_([0-9](0?))_thermal\.png"
             )
             set_index_text_pattern = re.compile(rf"(\d+)_{set_index}_Parameters\.txt")
-
             samples_for_gt = [
-                # NOTE: @rumshaikh: This operation is very inefficient because for 1000 sets, it iterates for 13000 * 1000 times
-                f for f in samples_glob if set_index_samples_pattern.search(f)
+                # NOTE: @rumshaikh: This operation is very inefficient because for 1000 sets, it iterates for 10000 * 1000 times
+                f
+                for f in samples_glob
+                if set_index_samples_pattern.search(f)
             ]
             text_for_gt = [f for f in text_glob if set_index_text_pattern.search(f)]
 
@@ -146,19 +152,14 @@ def filter_valid_simulations(dir_path, batch_size):
                     }
                 )
 
-            iteration_count = iteration_count + 1
-            if iteration_count % 100 == 0:
-                time.sleep(0.25)
+    with ThreadPoolExecutor(max_workers=5) as executor:
+        executor.map(process_gt, ground_truth_glob)
 
     return valid_simulations
 
 
 def AOS_integrator(focal_planes):
     import time
-
-    def chunkify_iterator(list, size=100):
-        for i in range(0, len(list), size):
-            yield list[i : i + size]
 
     ## path to where the results will be stored
     Download_Location = r"/home/eram/Workspaces/jku/computer_vision_project/results"  ## Enter path to the directory where you want to save the results.
@@ -224,7 +225,7 @@ def AOS_integrator(focal_planes):
             camerapose
         )  # site_poses is a list now containing all the poses of all the images in a certain format that is accecpted by the renderer.
 
-    #############################Read the generated images from the simulator and store in a list ###############################################################
+    ############################# Read the generated images from the simulator and store in a list ###############################################################
 
     # for simulation_list in valid_simulations:
     #     if simulation_list["should_iterate"]:
@@ -307,4 +308,3 @@ def generate_integral_image(
 
 
 AOS_integrator(focal_planes=[0, -0.9, -1.8])
-# AOS_integrator(focal_planes=[0])
