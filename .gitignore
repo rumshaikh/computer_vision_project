@@ -35,7 +35,7 @@ python/__pycache__/minrunscript.cpython-37.pyc
 python/build/temp.*
 python/build/temp.win*
 
-.venv
+.venv*
 __pycache__
 input
 dump
