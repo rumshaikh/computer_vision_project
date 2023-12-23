@@ -1,32 +1,40 @@
-import torch
-from torch import nn
 import os
-import numpy as np
-import re
-from keras.preprocessing.image import load_img, img_to_array
-from sklearn.model_selection import train_test_split
 import matplotlib.pyplot as plt
+import numpy as np
+import torch
+from keras.preprocessing.image import img_to_array, load_img
+from sklearn.model_selection import train_test_split
+from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
 
-# Set seed for PyTorch and NumPy
-seed = 42
-torch.manual_seed(seed)
-np.random.seed(seed)
 
-# Set the paths to your blurred and ground truth folders
-blurred_folder = '/content/blured'
+class DenoisingAutoencoder(nn.Module):
+    def __init__(self):
+        super(DenoisingAutoencoder, self).__init__()
+        self.encoder = nn.Sequential(
+            nn.Conv2d(1, 32, kernel_size=3, stride=2, padding=1),
+            nn.ReLU(),
+            nn.Conv2d(32, 64, kernel_size=3, stride=2, padding=1),
+            nn.ReLU(),
+        )
+        self.decoder = nn.Sequential(
+            nn.ConvTranspose2d(
+                64, 32, kernel_size=3, stride=2, padding=1, output_padding=1
+            ),
+            nn.ReLU(),
+            nn.ConvTranspose2d(
+                32, 1, kernel_size=3, stride=2, padding=1, output_padding=1
+            ),
+            nn.Sigmoid(),
+        )
 
-gt_folder = '/content/gt'
+    def forward(self, x):
+        x = self.encoder(x)
+        x = self.decoder(x)
+        return x
 
-results_folder = '/content/res'
-
-# Image dimensions
-img_height = 256
-img_width = 256
 
 # Function to load and preprocess images
-
-
 def load_blurred_images(blurred_folder, img_height, img_width):
     blurred_images = []
 
@@ -34,22 +42,22 @@ def load_blurred_images(blurred_folder, img_height, img_width):
     blurred_prefix = "_integral_at_focal_plane_0"
 
     # Load blurred images
-    for filename in os.listdir(blurred_folder):
+    os_listdir = os.listdir(blurred_folder)
+    os_listdir.sort(key=lambda x: [int(i) for i in x.split("_")[:2]])
+    for filename in os_listdir:
         if filename.endswith(".png") and blurred_prefix in filename:
-            # Extract the suffix with a regex pattern
-            suffix = re.search(r'\d+_\d+', filename).group()
-
             # Load blurred image
-            blurred_image = load_img(os.path.join(blurred_folder, filename), color_mode='grayscale', target_size=(img_height, img_width))
-            blurred_image = img_to_array(blurred_image) / 255.0
+            blurred_image = load_img(
+                os.path.join(blurred_folder, filename),
+                color_mode="grayscale",
+                target_size=(img_height, img_width),
+            )
+            blurred_image = img_to_array(blurred_image)
+            blurred_image = torch.from_numpy(blurred_image)
+            blurred_images.append(blurred_image)
 
-            blurred_images.append((suffix, blurred_image))
+    return torch.stack(blurred_images)
 
-    # Sort blurred images based on the extracted suffix
-    blurred_images.sort(key=lambda x: int(x[0].split('_')[1]))
-
-    # Extract only the images without the suffix for the return value
-    return np.array([item[1] for item in blurred_images])
 
 def load_ground_truth_images(gt_folder, img_height, img_width):
     ground_truth_images = []
@@ -58,123 +66,51 @@ def load_ground_truth_images(gt_folder, img_height, img_width):
     gt_prefix = "GT_pose_0_thermal.png"
 
     # Load ground truth images
-    for filename in os.listdir(gt_folder):
+    os_listdir = os.listdir(gt_folder)
+    os_listdir.sort(key=lambda x: [int(i) for i in x.split("_")[:2]])
+    for filename in os_listdir:
         if filename.endswith(".png") and gt_prefix in filename:
-            # Extract the suffix with a regex pattern
-            suffix = re.search(r'\d+_\d+', filename).group()
-
             # Load ground truth image
-            ground_truth_image = load_img(os.path.join(gt_folder, filename), color_mode='grayscale', target_size=(img_height, img_width))
-            ground_truth_image = img_to_array(ground_truth_image) / 255.0
-
-            ground_truth_images.append((suffix, ground_truth_image))
-
-    # Sort ground truth images based on the extracted suffix
-    ground_truth_images.sort(key=lambda x: int(x[0].split('_')[1]))
-
-    # Extract only the images without the suffix for the return value
-    return np.array([item[1] for item in ground_truth_images])
-
-# Load blurred and ground truth images
-blurred_images = load_blurred_images(blurred_folder, img_height, img_width)
-ground_truth_images = load_ground_truth_images(gt_folder, img_height, img_width)
-
-# Train-test split
-x_train, x_val, y_train, y_val = train_test_split(blurred_images, ground_truth_images, test_size=0.2, random_state=42)
-
-class ConvBlock(nn.Module):
-    def __init__(self, in_channels, out_channels, down=True, use_act=True, **kwargs):
-        super().__init__()
-        self.conv = nn.Sequential(
-            nn.Conv2d(in_channels, out_channels, padding_mode="reflect", **kwargs)
-            if down
-            else nn.ConvTranspose2d(in_channels, out_channels, **kwargs),
-            nn.BatchNorm2d(out_channels),
-            nn.ReLU(inplace=True) if use_act else nn.Identity()
-        )
-
-    def forward(self, x):
-        return self.conv(x)
-
-class RestorationAutoencoder(nn.Module):
-    def __init__(self, in_channels=1, features=[64, 128, 256]):
-        super().__init__()
-        self.downs = nn.ModuleList()
-        self.ups = nn.ModuleList()
-
-        for feature in features:
-            self.downs.append(
-                ConvBlock(in_channels, feature, kernel_size=3, stride=2, padding=1)
+            ground_truth_image = load_img(
+                os.path.join(gt_folder, filename),
+                color_mode="grayscale",
+                target_size=(img_height, img_width),
             )
-            in_channels = feature
+            ground_truth_image = img_to_array(ground_truth_image)
+            ground_truth_image = torch.from_numpy(ground_truth_image)
+            ground_truth_images.append(ground_truth_image)
 
-        for feature in reversed(features):
-            self.ups.append(
-                ConvBlock(feature*2, feature, down=False, kernel_size=3, stride=2, padding=1, output_padding=1)
-            )
+    return torch.stack(ground_truth_images)
 
-        self.bottleneck = ConvBlock(features[-1], features[-1]*2, kernel_size=3, stride=2, padding=1)
-        self.final_up = ConvBlock(features[0]*2, 1, down=False, use_act=False, kernel_size=3, stride=2, padding=1, output_padding=1)
 
-    def forward(self, x):
-        skip_connections = []
+def fit(model, train_loader, val_loader, criterion, optimizer, device, num_epochs=3):
+    predicted_images = []
 
-        for down in self.downs:
-            x = down(x)
-            skip_connections.append(x)
-
-        x = self.bottleneck(x)
-        skip_connections = skip_connections[::-1]
-
-        for idx, up in enumerate(self.ups):
-            x = up(torch.cat([x, skip_connections[idx]], 1))
-
-        return self.final_up(torch.cat([x, skip_connections[-1]], 1))
-    
-
-# Define the model
-device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-model = RestorationAutoencoder().to(device)
-
-# Define loss function and optimizer
-criterion = nn.MSELoss() 
-optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
-
-# Convert the NumPy arrays to PyTorch tensors
-x_train_tensor = torch.tensor(x_train).float()
-y_train_tensor = torch.tensor(y_train).float()
-x_val_tensor = torch.tensor(x_val).float()
-y_val_tensor = torch.tensor(y_val).float()
-
-# Create PyTorch datasets
-train_dataset = TensorDataset(x_train_tensor, y_train_tensor)
-val_dataset = TensorDataset(x_val_tensor, y_val_tensor)
-
-# Create PyTorch data loaders
-train_loader = DataLoader(train_dataset, batch_size=32, shuffle=True, worker_init_fn=np.random.seed(seed)) # set random seed for reproducibility
-val_loader = DataLoader(val_dataset, batch_size=32, worker_init_fn=np.random.seed(seed))
-
-# Training loop
-predicted_images = []
-def fit(model, train_loader, val_loader, criterion, optimizer, num_epochs=3, device=device):
     model.to(device)
+
     for epoch in range(num_epochs):
         model.train()
         running_loss = 0.0
         for batch_idx, (data, target) in enumerate(train_loader):
             data, target = data.to(device), target.to(device)
-            optimizer.zero_grad()
+
             outputs = model(data)
             loss = criterion(outputs, target)
+
+            optimizer.zero_grad()
             loss.backward()
             optimizer.step()
+
             running_loss += loss.item()
+
             if batch_idx % 100 == 99:
-                print(f"Epoch [{epoch + 1}/{num_epochs}] "
-                      f"Batch [{batch_idx + 1}/{len(train_loader)}] "
-                      f"Loss: {running_loss / 100:.4f}")
+                print(
+                    f"Epoch [{epoch + 1}/{num_epochs}] "
+                    f"Batch [{batch_idx + 1}/{len(train_loader)}] "
+                    f"Loss: {running_loss / 100:.4f}"
+                )
                 running_loss = 0.0
-        
+
         # Validation
         model.eval()
         val_loss = 0.0
@@ -187,23 +123,90 @@ def fit(model, train_loader, val_loader, criterion, optimizer, num_epochs=3, dev
             val_loss /= len(val_loader)
             print(f"Validation Loss: {val_loss:.4f}")
 
-# Train the model
-fit(model, train_loader, val_loader, criterion, optimizer, num_epochs=3)
+        return predicted_images
 
-# Display results
-for i in range(5):  # Change the range if you want to display more or fewer images
+
+def main():
+    # Set seed for PyTorch and NumPy
+    seed = 42
+    torch.manual_seed(seed)
+    np.random.seed(seed)
+
+    # Set the paths to your blurred and ground truth folders
+    blurred_folder = (
+        "/home/eram/Workspaces/jku/computer_vision_project/content/integrals"
+    )
+    gt_folder = "/home/eram/Workspaces/jku/computer_vision_project/content/gt"
+    results_folder = "/home/eram/Workspaces/jku/computer_vision_project/content/results"
+
+    # Image dimensions
+    img_height = 256
+    img_width = 256
+
+    # Load blurred and ground truth images
+    blurred_images = load_blurred_images(blurred_folder, img_height, img_width)
+
+    # Blurred images need to permute with (0, 3, 1, 2) to adjust to the dimensions required by the auto-encoder - Don't know what this is, but it works!
+    blurred_images.permute(0, 3, 1, 2)
+    ground_truth_images = load_ground_truth_images(gt_folder, img_height, img_width)
+
+    # Train-test split
+    x_train, x_val, y_train, y_val = train_test_split(
+        blurred_images, ground_truth_images, test_size=0.2, random_state=42
+    )
+
+    # Define the model
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    model = DenoisingAutoencoder().to(device)
+
+    # Define loss function and optimizer
+    criterion = nn.MSELoss()
+    optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
+
+    # Convert the NumPy arrays to PyTorch tensors
+    x_train_tensor = torch.tensor(x_train).float()
+    y_train_tensor = torch.tensor(y_train).float()
+    x_val_tensor = torch.tensor(x_val).float()
+    y_val_tensor = torch.tensor(y_val).float()
+
+    # Create PyTorch datasets
+    train_dataset = TensorDataset(x_train_tensor, y_train_tensor)
+    val_dataset = TensorDataset(x_val_tensor, y_val_tensor)
+
+    # Create PyTorch data loaders
+    train_loader = DataLoader(
+        train_dataset, batch_size=32, shuffle=True, worker_init_fn=np.random.seed(seed)
+    )  # set random seed for reproducibility
+    val_loader = DataLoader(
+        val_dataset, batch_size=32, worker_init_fn=np.random.seed(seed)
+    )
+
+    # Train the model and get the predicted images
+    predicted_images = fit(
+        model, train_loader, val_loader, criterion, optimizer, device, num_epochs=3
+    )
+
+    # Display results
+    # for i in range(5):  # Change the range if you want to display more or fewer images
     plt.figure(figsize=(15, 5))
 
     plt.subplot(1, 3, 1)
-    plt.imshow(x_val[i, :, :, 0], cmap='gray')
-    plt.title('Blurred Image')
+    # plt.imshow(x_val[i, :, :, 0], cmap="gray")
+    plt.imshow(x_val[0].squeeze(), cmap="gray")
+    plt.title("Blurred Image")
 
     plt.subplot(1, 3, 2)
-    plt.imshow(y_val[i, :, :, 0], cmap='gray')
-    plt.title('Ground Truth')
+    # plt.imshow(y_val[i, :, :, 0], cmap="gray")
+    plt.imshow(y_val[0].squeeze(), cmap="gray")
+    plt.title("Ground Truth")
 
     plt.subplot(1, 3, 3)
-    plt.imshow(predicted_images[i, :, :, 0], cmap='gray')
-    plt.title('Predicted')
+    # plt.imshow(predicted_images[i, :, :, 0], cmap="gray")
+    plt.imshow(predicted_images[0].squeeze(), cmap="gray")
+    plt.title("Predicted")
 
     plt.show()
+    plt.pause(10)  # keeps the plot open for 10 seconds
+
+
+main()
