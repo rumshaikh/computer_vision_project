@@ -3,6 +3,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import torch
 from keras.preprocessing.image import img_to_array, load_img
+from keras.preprocessing.image import array_to_img
 from sklearn.model_selection import train_test_split
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
@@ -147,7 +148,7 @@ def main():
     blurred_images = load_blurred_images(blurred_folder, img_height, img_width)
 
     # Blurred images need to permute with (0, 3, 1, 2) to adjust to the dimensions required by the auto-encoder - Don't know what this is, but it works!
-    blurred_images.permute(0, 3, 1, 2)
+    blurred_images = blurred_images.permute(0, 3, 1, 2)
     ground_truth_images = load_ground_truth_images(gt_folder, img_height, img_width)
 
     # Train-test split
@@ -185,28 +186,42 @@ def main():
     predicted_images = fit(
         model, train_loader, val_loader, criterion, optimizer, device, num_epochs=3
     )
-
+    # Convert the first predicted image to a PIL image and save it
+    # Convert the first predicted image to a PIL image and save it
+    for i in predicted_images:
+        img_array = i.cpu().detach().numpy()
+        img_array = img_array.squeeze()  # remove dimensions of size 1
+        img_array = np.expand_dims(img_array, axis=-1)  # add channel dimension
+        img = array_to_img(img_array)
+        img.save(f"{}_integral_at_focal_plane_0.png"),
+        
     # Display results
     # for i in range(5):  # Change the range if you want to display more or fewer images
-    plt.figure(figsize=(15, 5))
+    # plt.figure(figsize=(15, 5))
 
-    plt.subplot(1, 3, 1)
-    # plt.imshow(x_val[i, :, :, 0], cmap="gray")
-    plt.imshow(x_val[0].squeeze(), cmap="gray")
-    plt.title("Blurred Image")
+    # plt.subplot(1, 3, 1)
+    # # plt.imshow(x_val[i, :, :, 0], cmap="gray")
+    # plt.imshow(x_val[0].squeeze(), cmap="gray")
+    # plt.title("Blurred Image")
 
-    plt.subplot(1, 3, 2)
-    # plt.imshow(y_val[i, :, :, 0], cmap="gray")
-    plt.imshow(y_val[0].squeeze(), cmap="gray")
-    plt.title("Ground Truth")
+    # plt.subplot(1, 3, 2)
+    # # plt.imshow(y_val[i, :, :, 0], cmap="gray")
+    # plt.imshow(y_val[0].squeeze(), cmap="gray")
+    # plt.title("Ground Truth")
 
-    plt.subplot(1, 3, 3)
-    # plt.imshow(predicted_images[i, :, :, 0], cmap="gray")
-    plt.imshow(predicted_images[0].squeeze(), cmap="gray")
-    plt.title("Predicted")
+    # plt.subplot(1, 3, 3)
+    # # plt.imshow(predicted_images[i, :, :, 0], cmap="gray")
+    # plt.imshow(predicted_images[0].squeeze(), cmap="gray")
+    # plt.title("Predicted")
 
-    plt.show()
-    plt.pause(10)  # keeps the plot open for 10 seconds
+    # plt.show()
+    
+    # # To keep the plot open for 10 seconds
+    # # plt.pause(10)
+
+    # # To keep the plot open indefinitely
+    # while True:
+    #     plt.pause(1)
 
 
 main()
