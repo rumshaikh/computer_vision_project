@@ -166,6 +166,15 @@ def AOS_integrator(focal_planes):
     Integral_Path = os.path.join(
         Download_Location, "integrals"
     )  # Note that your results will be saved to this integrals folder.
+    Gt_Path = os.path.join(
+        Download_Location, "gt"
+    )
+
+    # Check if the directory already exists
+    if not os.path.exists(Integral_Path):
+        os.makedirs(Integral_Path)
+    if not os.path.exists(Gt_Path):
+        os.makedirs(Gt_Path)
 
     #############################Start the AOS Renderer###############################################################
     w, h, fovDegrees = (
@@ -186,7 +195,7 @@ def AOS_integrator(focal_planes):
     # This is based on how renderer is implemented.
     batch_size = 11  # Or just the number of images
     # Define the directory
-    dir_path = "/home/eram/Workspaces/jku/computer_vision_project/input_10"
+    dir_path = "/home/eram/Workspaces/jku/computer_vision_project/input"
 
     valid_simulations = filter_valid_simulations(dir_path, batch_size)
 
@@ -266,9 +275,15 @@ def AOS_integrator(focal_planes):
                         ],
                         integral_path=Integral_Path,
                     )
+                # cv2.imwrite(
+                #     os.path.join(
+                #         Integral_Path, simulation_list["ground_truth_filename"]
+                #     ),
+                #     simulation_list["ground_truth"],
+                # )
                 cv2.imwrite(
                     os.path.join(
-                        Integral_Path, simulation_list["ground_truth_filename"]
+                        Gt_Path, simulation_list["ground_truth_filename"]
                     ),
                     simulation_list["ground_truth"],
                 )
@@ -278,12 +293,6 @@ def AOS_integrator(focal_planes):
 def generate_integral_image(
     aos, chunk, focal_plane, integral_path, simulation_list_file_name, site_poses
 ):
-    # Check if the directory already exists
-    if not os.path.exists(integral_path):
-        os.makedirs(integral_path)
-    # else:
-    #     print(f"The directory '{integral_path}' already exists.")
-
     render_fov = 50
     center_index = 5  # this is important, this will be the pose index at which the integration should happen. For example if you have 5 images, lets say you want to integrate all 5 images to the second image position. Then your center_index is 1 as index starts from zero.
 
@@ -307,4 +316,5 @@ def generate_integral_image(
     )  # Final result. Check the integral result in the integrals folder.
 
 
-AOS_integrator(focal_planes=[0, -0.9, -1.8])
+AOS_integrator(focal_planes=[0])
+# AOS_integrator(focal_planes=[0, -0.9, -1.8])
