@@ -7,7 +7,37 @@ from keras.preprocessing.image import array_to_img
 from sklearn.model_selection import train_test_split
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
+import torch.nn.functional as F
 
+# class DenoisingAutoencoder(nn.Module):
+#     def __init__(self):
+#         super(DenoisingAutoencoder, self).__init__()
+#         self.encoder = nn.Sequential(
+#             nn.Conv2d(1, 32, kernel_size=3, stride=2, padding=1),
+#             nn.ReLU(),
+#             nn.Conv2d(32, 64, kernel_size=3, stride=2, padding=1),
+#             nn.ReLU(),
+#             nn.Conv2d(64, 128, kernel_size=3, stride=2, padding=1),
+#             nn.ReLU(),
+#         )
+#         self.decoder = nn.Sequential(
+#             nn.ConvTranspose2d(
+#                 128, 64, kernel_size=3, stride=2, padding=1, output_padding=1
+#             ),
+#             nn.ConvTranspose2d(
+#                 64, 32, kernel_size=3, stride=2, padding=1, output_padding=1
+#             ),
+#             nn.ReLU(),
+#             nn.ConvTranspose2d(
+#                 32, 1, kernel_size=3, stride=2, padding=1, output_padding=1
+#             ),
+#             nn.Sigmoid(),
+#         )
+
+#     def forward(self, x):
+#         x = self.encoder(x)
+#         x = self.decoder(x)
+#         return x
 
 class DenoisingAutoencoder(nn.Module):
     def __init__(self):
@@ -17,8 +47,14 @@ class DenoisingAutoencoder(nn.Module):
             nn.ReLU(),
             nn.Conv2d(32, 64, kernel_size=3, stride=2, padding=1),
             nn.ReLU(),
+            nn.Conv2d(64, 128, kernel_size=3, stride=2, padding=1),
+            nn.ReLU(),
         )
         self.decoder = nn.Sequential(
+            nn.ConvTranspose2d(
+                128, 64, kernel_size=3, stride=2, padding=1, output_padding=1
+            ),
+            nn.ReLU(),
             nn.ConvTranspose2d(
                 64, 32, kernel_size=3, stride=2, padding=1, output_padding=1
             ),
@@ -30,34 +66,45 @@ class DenoisingAutoencoder(nn.Module):
         )
 
     def forward(self, x):
-        x = self.encoder(x)
-        x = self.decoder(x)
+        # Encoder
+        x1 = F.relu(self.encoder[0](x))
+        x2 = F.relu(self.encoder[2](x1))
+        x3 = self.encoder[4](x2)
+
+        # Decoder with skip connections
+        x = self.decoder[0](x3) + x2
+        x = F.relu(x)
+        x = self.decoder[2](x) + x1
+        x = F.relu(x)
+        x = self.decoder[4](x)
+
         return x
 
 
 # Function to load and preprocess images
-def load_blurred_images(blurred_folder, img_height, img_width):
-    blurred_images = []
-
+def load_integral_images(integral_folder, img_height, img_width):
+    integral_images = []
+    #   filenames = []
     # Set the fixed prefix for blurred images
     blurred_prefix = "_integral_at_focal_plane_0"
 
     # Load blurred images
-    os_listdir = os.listdir(blurred_folder)
+    os_listdir = os.listdir(integral_folder)
     os_listdir.sort(key=lambda x: [int(i) for i in x.split("_")[:2]])
     for filename in os_listdir:
         if filename.endswith(".png") and blurred_prefix in filename:
             # Load blurred image
-            blurred_image = load_img(
-                os.path.join(blurred_folder, filename),
+            integral_image = load_img(
+                os.path.join(integral_folder, filename),
                 color_mode="grayscale",
                 target_size=(img_height, img_width),
             )
-            blurred_image = img_to_array(blurred_image)
-            blurred_image = torch.from_numpy(blurred_image)
-            blurred_images.append(blurred_image)
+            integral_image = img_to_array(integral_image)
+            integral_image = torch.from_numpy(integral_image)
+            integral_images.append(integral_image)
+    #           filenames.append(filename)
 
-    return torch.stack(blurred_images)
+    return torch.stack(integral_images)
 
 
 def load_ground_truth_images(gt_folder, img_height, img_width):
@@ -134,27 +181,35 @@ def main():
     np.random.seed(seed)
 
     # Set the paths to your blurred and ground truth folders
-    blurred_folder = (
+    integral_folder = (
         "/home/eram/Workspaces/jku/computer_vision_project/content/integrals"
     )
     gt_folder = "/home/eram/Workspaces/jku/computer_vision_project/content/gt"
     results_folder = "/home/eram/Workspaces/jku/computer_vision_project/content/results"
 
     # Image dimensions
-    img_height = 256
-    img_width = 256
+    img_height = 512
+    img_width = 512
 
     # Load blurred and ground truth images
-    blurred_images = load_blurred_images(blurred_folder, img_height, img_width)
+    integral_images = load_integral_images(integral_folder, img_height, img_width)
 
     # Blurred images need to permute with (0, 3, 1, 2) to adjust to the dimensions required by the auto-encoder - Don't know what this is, but it works!
-    blurred_images = blurred_images.permute(0, 3, 1, 2)
+    integral_images = integral_images.permute(0, 3, 1, 2)
     ground_truth_images = load_ground_truth_images(gt_folder, img_height, img_width)
+
 
     # Train-test split
     x_train, x_val, y_train, y_val = train_test_split(
-        blurred_images, ground_truth_images, test_size=0.2, random_state=42
+        integral_images,
+        ground_truth_images,
+        test_size=0.2,
+        shuffle=False,
+        random_state=seed,
     )
+     # Permute the dimensions of the target tensors
+    y_train = y_train.permute(0, 3, 1, 2)
+    y_val = y_val.permute(0, 3, 1, 2)
 
     # Define the model
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -162,66 +217,111 @@ def main():
 
     # Define loss function and optimizer
     criterion = nn.MSELoss()
-    optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
+    optimizer = torch.optim.Adam(model.parameters(), lr=0.01)
 
     # Convert the NumPy arrays to PyTorch tensors
-    x_train_tensor = torch.tensor(x_train).float()
-    y_train_tensor = torch.tensor(y_train).float()
-    x_val_tensor = torch.tensor(x_val).float()
-    y_val_tensor = torch.tensor(y_val).float()
+    # x_train_tensor = torch.stack(x_train).float()
+    # y_train_tensor = torch.stack(y_train).float()
+    # x_val_tensor = torch.stack(x_val).float()
+    # y_val_tensor = torch.stack(y_val).float()
 
     # Create PyTorch datasets
-    train_dataset = TensorDataset(x_train_tensor, y_train_tensor)
-    val_dataset = TensorDataset(x_val_tensor, y_val_tensor)
+    train_dataset = TensorDataset(x_train, y_train)
+    val_dataset = TensorDataset(x_val, y_val)
 
     # Create PyTorch data loaders
     train_loader = DataLoader(
-        train_dataset, batch_size=32, shuffle=True, worker_init_fn=np.random.seed(seed)
+        train_dataset,
+        batch_size=32,
+        shuffle=False,
+        worker_init_fn=np.random.seed(seed),
     )  # set random seed for reproducibility
     val_loader = DataLoader(
-        val_dataset, batch_size=32, worker_init_fn=np.random.seed(seed)
+        val_dataset,
+        batch_size=32,
+        shuffle=False,
+        worker_init_fn=np.random.seed(seed),
     )
+    model.eval()  # Set the model to evaluation mode
+
+    # # Create separate lists for training and validation denoised images
+    # predicted_images_train = []
+    # predicted_images_val = []
+
+    x_val_tensor = x_val.to(device)  # ensure x_val is on the correct device
+    model.eval()  # set model to evaluation mode
+    with torch.no_grad():  # disable gradient computation
+        predicted_images = model(x_val_tensor)  # get model predictions
+
+    # # Generate denoised images for training data
+    # with torch.no_grad():
+    #     for data, _ in train_loader:
+    #         data = data.to(device)
+    #         outputs = model(data)
+    #         predicted_images_train.append(outputs.cpu())
+
+    # # Generate denoised images for validation data
+    # with torch.no_grad():
+    #     for data, _ in val_loader:
+    #         data = data.to(device)
+    #         outputs = model(data)
+    #         predicted_images_val.append(outputs.cpu())
+    # Display results
+    fig, axs = plt.subplots(
+        3, 3, figsize=(15, 25)
+    )  # Create a figure with 5 rows and 3 columns of subplots
+
+    for i in range(3):  # Change the range if you want to display more or fewer images
+        axs[i, 0].imshow(x_val[i].squeeze(), cmap="gray")
+        axs[i, 0].set_title("Integral Image")
+
+        axs[i, 1].imshow(y_val[i].squeeze(), cmap="gray")
+        axs[i, 1].set_title("Ground Truth")
+
+        axs[i, 2].imshow(predicted_images[i].squeeze(), cmap="gray")
+        axs[i, 2].set_title("Predicted")
+
+    plt.show()
+
+# # Save denoised images from training set
+# for batch_idx, batch in enumerate(denoised_images_train):
+#     for img_idx, img in enumerate(batch):
+#         img_array = img.cpu().detach().numpy()
+#         img_array = img_array.squeeze()
+#         img_array = np.expand_dims(img_array, axis=-1)
+#         img = array_to_img(img_array)
+#         # Extract the image number from the filename
+#         image_number = filenames[batch_idx * len(batch) + img_idx].split('_')[0:2]
+#         img.save(f"{results_folder}/denoised_train/{'_'.join(image_number)}_denoised_image_at_focal_plane_0.png")
+
+# # Save denoised images from validation set
+# for batch_idx, batch in enumerate(denoised_images_val):
+#     for img_idx, img in enumerate(batch):
+#         img_array = img.cpu().detach().numpy()
+#         img_array = img_array.squeeze()
+#         img_array = np.expand_dims(img_array, axis=-1)
+#         img = array_to_img(img_array)
+#         # Extract the image number from the filename
+#         image_number = filenames[batch_idx * len(batch) + img_idx].split('_')[0:2]
+#         img.save(f"{results_folder}/denoised_val/{'_'.join(image_number)}_denoised_image_at_focal_plane_0.png")
 
     # Train the model and get the predicted images
     predicted_images = fit(
-        model, train_loader, val_loader, criterion, optimizer, device, num_epochs=3
+        model, train_loader, val_loader, criterion, optimizer, device, num_epochs=20
     )
-    # Convert the first predicted image to a PIL image and save it
-    # Convert the first predicted image to a PIL image and save it
-    for i in predicted_images:
-        img_array = i.cpu().detach().numpy()
-        img_array = img_array.squeeze()  # remove dimensions of size 1
-        img_array = np.expand_dims(img_array, axis=-1)  # add channel dimension
-        img = array_to_img(img_array)
-        img.save(f"{}_integral_at_focal_plane_0.png"),
-        
-    # Display results
-    # for i in range(5):  # Change the range if you want to display more or fewer images
-    # plt.figure(figsize=(15, 5))
 
-    # plt.subplot(1, 3, 1)
-    # # plt.imshow(x_val[i, :, :, 0], cmap="gray")
-    # plt.imshow(x_val[0].squeeze(), cmap="gray")
-    # plt.title("Blurred Image")
+# for i in predicted_images:
+#     img_array = i.cpu().detach().numpy()
+#     img_array = img_array.squeeze()  # remove dimensions of size 1
+#     img_array = np.expand_dims(img_array, axis=-1)  # add channel dimension
+#     img = array_to_img(img_array)
+#     img.save(f"{results_folder}/predicted_image_at_focal_plane_0.png", "png")
+# To keep the plot open for 10 seconds
+# plt.pause(10)
 
-    # plt.subplot(1, 3, 2)
-    # # plt.imshow(y_val[i, :, :, 0], cmap="gray")
-    # plt.imshow(y_val[0].squeeze(), cmap="gray")
-    # plt.title("Ground Truth")
-
-    # plt.subplot(1, 3, 3)
-    # # plt.imshow(predicted_images[i, :, :, 0], cmap="gray")
-    # plt.imshow(predicted_images[0].squeeze(), cmap="gray")
-    # plt.title("Predicted")
-
-    # plt.show()
-    
-    # # To keep the plot open for 10 seconds
-    # # plt.pause(10)
-
-    # # To keep the plot open indefinitely
-    # while True:
-    #     plt.pause(1)
+# To keep the plot open indefinitely
+# while True:
+#     plt.pause(1)
 
 
 main()
