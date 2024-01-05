@@ -35,10 +35,10 @@ class ConvAutoencoder(nn.Module):
             nn.ConvTranspose2d(64, 64, kernel_size=3, stride=2, padding=1, output_padding=1),
             nn.BatchNorm2d(64),
             nn.ReLU(),
-            nn.ConvTranspose2d(64, 32, kernel_size=3, stride=2, padding=1, output_padding=1),
-            nn.BatchNorm2d(32),
-            nn.ReLU(),
-            nn.ConvTranspose2d(32, 1, kernel_size=3, stride=2, padding=1, output_padding=1),
+            nn.ConvTranspose2d(64, 1, kernel_size=3, stride=2, padding=1, output_padding=1),
+            # nn.BatchNorm2d(32),
+            # nn.ReLU(),
+            # nn.ConvTranspose2d(32, 1, kernel_size=3, stride=2, padding=1, output_padding=1),
             nn.Sigmoid(),
         )
 
@@ -59,7 +59,7 @@ class ConvAutoencoder(nn.Module):
 
         return x
 
-def train_model(model, train_loader, val_loader, criterion, optimizer, num_epochs=100):
+def train_model(model, train_loader, val_loader, criterion, optimizer, num_epochs=50):
     for epoch in range(num_epochs):
         model.train()
         for inputs, _ in train_loader:
@@ -82,6 +82,8 @@ def train_model(model, train_loader, val_loader, criterion, optimizer, num_epoch
         print(f'Epoch {epoch+1}/{num_epochs}, Train Loss: {loss.item():.4f}, Val Loss: {val_loss:.4f}')
 
     print('Training complete')
+    model.eval()
+    torch.save(model.state_dict(),'model.pth')
     return model
 
 
@@ -95,7 +97,7 @@ def imshow(inp, title=None):
 
 # Hyperparameters
 batch_size = 16
-learning_rate = 1e-4
+learning_rate = 1e-3
 
 class IntegralImagesDataset(Dataset):
     def __init__(self, integrals_dir, gt_dir, transform=None):
@@ -128,16 +130,16 @@ class IntegralImagesDataset(Dataset):
         return integral_image, gt_image
 
 # Data loaders
-train_dataset = IntegralImagesDataset(integrals_dir='content/integrals/train', gt_dir='content/gt/train', transform=transforms.Compose([transforms.ToPILImage(), transforms.Grayscale(), transforms.ToTensor()]))
+train_dataset = IntegralImagesDataset(integrals_dir='/home/eram/Workspaces/jku/computer_vision_project/content/integrals/train', gt_dir='/home/eram/Workspaces/jku/computer_vision_project/content/gt/train', transform=transforms.Compose([transforms.ToPILImage(), transforms.Grayscale(), transforms.ToTensor()]))
 train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True)
 
-val_dataset = IntegralImagesDataset(integrals_dir='content/integrals/val', gt_dir='content/gt/val', transform=transforms.Compose([transforms.ToPILImage(), transforms.Grayscale(), transforms.ToTensor()]))
+val_dataset = IntegralImagesDataset(integrals_dir='/home/eram/Workspaces/jku/computer_vision_project/content/integrals/val', gt_dir='/home/eram/Workspaces/jku/computer_vision_project/content/gt/val', transform=transforms.Compose([transforms.ToPILImage(), transforms.Grayscale(), transforms.ToTensor()]))
 val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False)
 
 # Model, criterion, and optimizer
 model = ConvAutoencoder()
 model = model.to(device)
-criterion = nn.MSELoss()
+criterion = nn.BCEWithLogitsLoss()
 optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate)
 
 # Train the model
@@ -149,7 +151,7 @@ images, labels = next(dataiter)
 images = images.to(device)
 output = model(images)
 
-output = output.view(16, 32, 512, 512)
+output = output.view(16, 1, 512, 512)
 output = output.detach().cpu().numpy()
 
 fig, axes = plt.subplots(nrows=2, ncols=10, sharex=True, sharey=True, figsize=(25,4))
