@@ -106,9 +106,12 @@ class ConvAutoencoder(nn.Module):
 
     #     return x
 
-def train_model(model, train_loader, val_loader, criterion, optimizer, num_epochs=2):
+def train_model(model, train_loader, val_loader, criterion, optimizer, num_epochs=100):
+    train_losses = []
+    val_losses = []
     for epoch in range(num_epochs):
         model.train()
+        train_loss = 0
         for inputs, targets in train_loader:
             inputs = inputs.to(device, dtype=torch.float32)
             targets = targets.to(device, dtype=torch.float32)
@@ -117,6 +120,8 @@ def train_model(model, train_loader, val_loader, criterion, optimizer, num_epoch
             loss = criterion(outputs, targets)
             loss.backward()
             optimizer.step()
+            train_loss += loss.item()
+        train_losses.append(train_loss / len(train_loader))
 
         # Validation loss
         model.eval()
@@ -127,13 +132,14 @@ def train_model(model, train_loader, val_loader, criterion, optimizer, num_epoch
                 targets = targets.to(device, dtype=torch.float32)
                 outputs = model(inputs)
                 val_loss += criterion(outputs, targets).item()
-        val_loss /= len(val_loader)
+        val_losses.append(val_loss/len(val_loader))
+
         print(f'Epoch {epoch+1}/{num_epochs}, Train Loss: {loss.item():.4f}, Val Loss: {val_loss:.4f}')
 
     print('Training complete')
     model.eval()
     torch.save(model.state_dict(),'model.pth')
-    return model
+    return model, train_losses, val_losses
 
 
 def imshow(inp, title=None):
@@ -202,7 +208,16 @@ criterion = nn.MSELoss()
 optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate)
 
 # Train the model
-model = train_model(model, train_loader, val_loader, criterion, optimizer, num_epochs=10)
+num_epochs = 100
+model, train_losses, val_losses = train_model(model, train_loader, val_loader, criterion, optimizer, num_epochs=num_epochs)
+
+plt.figure(figsize=(12, 6))
+plt.plot(range(1, num_epochs + 1), train_losses, label='Train Loss')
+plt.plot(range(1, num_epochs + 1), val_losses, label='Val Loss')
+plt.xlabel('Epochs')
+plt.ylabel('Loss')
+plt.legend()
+plt.show()
 
 # Visualize some results
 dataiter = iter(val_loader)
@@ -235,6 +250,8 @@ for images, row in zip([ output, gt_images], axes):
         ax.get_yaxis().set_visible(False)
 
 plt.show()
+
+
 # fig, axes = plt.subplots(nrows=3, ncols=10, sharex=True, sharey=True, figsize=(25,4))
 
 # # original images on top row, reconstructed on bottom
