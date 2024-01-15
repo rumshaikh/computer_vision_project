@@ -26,17 +26,17 @@ class ConvAutoencoder(nn.Module):
            nn.Conv2d(32, 64, kernel_size=3, stride=2, padding=1),
            nn.BatchNorm2d(64),
            nn.ReLU(),
-           nn.Conv2d(64, 64, kernel_size=3, stride=2, padding=1),
-           nn.BatchNorm2d(64),
-           nn.ReLU(),
+        #    nn.Conv2d(64, 64, kernel_size=3, stride=2, padding=1),
+        #    nn.BatchNorm2d(64),
+        #    nn.ReLU(),
        )
        self.encoder2 = nn.Sequential(*self.encoder1)
        self.encoder3 = nn.Sequential(*self.encoder1)
 
        self.decoder1 = nn.Sequential(
-           nn.ConvTranspose2d(64, 64, kernel_size=3, stride=2, padding=1, output_padding=1),
-           nn.BatchNorm2d(64),
-           nn.ReLU(),
+        #    nn.ConvTranspose2d(64, 64, kernel_size=3, stride=2, padding=1, output_padding=1),
+        #    nn.BatchNorm2d(64),
+        #    nn.ReLU(),
            nn.ConvTranspose2d(64, 32, kernel_size=3, stride=2, padding=1, output_padding=1),
            nn.BatchNorm2d(32),
            nn.ReLU(),
@@ -56,59 +56,17 @@ class ConvAutoencoder(nn.Module):
         x2 = self.decoder2(x2) 
         x3 = self.decoder3(x3) 
 
-        # Concatenate along the channel dimension
-        x = torch.cat((x1, x2, x3), dim=1)
-
-        # Take the mean along the channel dimension
-        x = torch.mean(x, dim=1, keepdim=True)
+        # Take the maximum along the channel dimension
+        x = torch.max(torch.cat((x1, x2, x3), dim=1), dim=1, keepdim=True)[0]
 
         return x
 
-    # def __init__(self):
-    #     super(ConvAutoencoder, self).__init__()
-    #     self.encoder = nn.Sequential(
-    #         nn.Conv2d(3, 32, kernel_size=3, stride=2, padding=1),
-    #         nn.BatchNorm2d(32),
-    #         nn.ReLU(),
-    #         nn.Conv2d(32, 64, kernel_size=3, stride=2, padding=1),
-    #         nn.BatchNorm2d(64),
-    #         nn.ReLU(),
-    #         nn.Conv2d(64, 64, kernel_size=3, stride=2, padding=1),
-    #         nn.BatchNorm2d(64),
-    #         nn.ReLU(),
-    #     )
-    #     self.decoder = nn.Sequential(
-    #         nn.ConvTranspose2d(64, 64, kernel_size=3, stride=2, padding=1, output_padding=1),
-    #         nn.BatchNorm2d(64),
-    #         nn.ReLU(),
-    #         nn.ConvTranspose2d(64, 3, kernel_size=3, stride=2, padding=1, output_padding=1),
-    #         # nn.BatchNorm2d(32),
-    #         # nn.ReLU(),
-    #         # nn.ConvTranspose2d(32, 1, kernel_size=3, stride=2, padding=1, output_padding=1),
-    #         nn.Sigmoid(),
-    #     )
-
-    # def forward(self, x):
-
-    #     # Encoder
-    #     x1 = F.relu(self.encoder[0](x))
-    #     x2 = F.relu(self.encoder[1](x1))
-    #     x3 = F.relu(self.encoder[2](x2))
-    #     x4 = F.relu(self.encoder[3](x3))
-    #     x5 = self.encoder[4](x4)
-
-    #     # Decoder
-    #     x = F.relu(self.decoder[0](x5))
-    #     x = F.relu(self.decoder[1](x))
-    #     x = F.relu(self.decoder[2](x))
-    #     x = F.relu(self.decoder[3](x))
-    #     x = self.decoder[4](x)
-
-    #     return x
-
-def train_model(model, train_loader, val_loader, criterion, optimizer, num_epochs=100):
+def train_model(model, train_loader, val_loader, criterion, optimizer, num_epochs=100, patience = 10):
     train_losses = []
     val_losses = []
+    best_val_loss = float('inf')
+    counter = 0
+
     for epoch in range(num_epochs):
         model.train()
         train_loss = 0
@@ -134,13 +92,23 @@ def train_model(model, train_loader, val_loader, criterion, optimizer, num_epoch
                 val_loss += criterion(outputs, targets).item()
         val_losses.append(val_loss/len(val_loader))
 
-        print(f'Epoch {epoch+1}/{num_epochs}, Train Loss: {loss.item():.4f}, Val Loss: {val_loss:.4f}')
+        # print(f'Epoch {epoch+1}/{num_epochs}, Train Loss: {loss.item():.4f}, Val Loss: {val_loss:.4f}')
+
+        # Early stopping
+        if val_loss < best_val_loss:
+           best_val_loss = val_loss
+           counter = 0
+        else:
+           counter += 1
+        if counter >= patience:
+           break
+
+        print(f'Epoch {epoch+1}/{num_epochs}, Train Loss: {train_losses[-1]:.4f}, Val Loss: {val_losses[-1]:.4f}')
 
     print('Training complete')
     model.eval()
     torch.save(model.state_dict(),'model.pth')
     return model, train_losses, val_losses
-
 
 def imshow(inp, title=None):
     """Imshow for Tensor."""
@@ -205,10 +173,13 @@ val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False)
 model = ConvAutoencoder()
 model = model.to(device)
 criterion = nn.MSELoss()
-optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate)
+# Define the weight decay
+weight_decay = 0.001
+# Instantiate the optimizer with the weight decay
+optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate, weight_decay=weight_decay)
 
 # Train the model
-num_epochs = 100
+num_epochs = 2
 model, train_losses, val_losses = train_model(model, train_loader, val_loader, criterion, optimizer, num_epochs=num_epochs)
 
 plt.figure(figsize=(12, 6))
@@ -237,7 +208,6 @@ for images, row in zip([ output, gt_images], axes):
     for img, ax in zip(images, row):
         if torch.is_tensor(img):
             img = img.cpu().numpy()
-        #img_squeezed = np.squeeze(img[0, :, :])
 
         # Transpose the image data to (height, width, channels)
         img_transposed = np.transpose(img, (1, 2, 0))
@@ -250,18 +220,3 @@ for images, row in zip([ output, gt_images], axes):
         ax.get_yaxis().set_visible(False)
 
 plt.show()
-
-
-# fig, axes = plt.subplots(nrows=3, ncols=10, sharex=True, sharey=True, figsize=(25,4))
-
-# # original images on top row, reconstructed on bottom
-# for images, row in zip([images, output, gt_images], axes):
-#     for img, ax in zip(images, row):
-#         if torch.is_tensor(img):
-#             img = img.cpu().numpy()
-#         img_squeezed = np.squeeze(img[0, :, :])
-#         ax.imshow(img_squeezed, cmap='gray')
-#         ax.get_xaxis().set_visible(False)
-#         ax.get_yaxis().set_visible(False)
-
-# plt.show()
