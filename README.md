@@ -1,42 +1,37 @@
-# Seeing humans through blur: human silhouette identification in drone-style forest-fire images
+# Human Silhouette Detection from Drone-Style Wildfire Imagery
 
-Computer vision course project, Johannes Kepler University Linz (JKU), [semester/year].
-Group project. I trained and evaluated the model described here.
+A computer-vision project combining C++/OpenGL rendering with PyTorch autoencoders to identify human silhouettes in monochrome, smoke- and blur-like wildfire imagery.
 
-## Task
-Given blurred, monochrome images that resemble drone footage of a forest fire,
-produce output images in which the human silhouette is clearly identified.
+## Overview
 
-## Data
-- About 200 monochrome images that resemble drone shots of a forest fire.
-- The images were produced with the Airborne Optical Sectioning (AOS) light-field
-  renderer (see "Acknowledgements").
-- [How the images were split into training and test sets, e.g. 80/20.]
+The project explores **Airborne Optical Sectioning (AOS)**: combining images from multiple focal planes to expose human silhouettes while reducing visual clutter.
 
-## Model
-- [Model type and architecture.]
-- [Framework, e.g. Python and PyTorch.]
-- [Key training settings: epochs, image size, loss.]
+It includes:
 
-## Evaluation
-- [How the output was evaluated, e.g. metric used or visual inspection.]
-- [Main result, with one number or one example image if you have it.]
+- A C++/OpenGL light-field renderer
+- Cython bindings for Python
+- PyTorch convolutional autoencoder experiments
+- Pretrained MSE and combined-loss model weights
 
-## My contribution
-- Trained the model.
-- Evaluated the model.
-- [Anything else you did.]
+## Example
 
-## How to run
-1. [Install steps, e.g. Python version and `pip install -r requirements.txt`.]
-2. [Training command.]
-3. [Evaluation or inference command.]
+[Add an input and reconstructed-silhouette comparison here.]
 
-## Repository contents
-- `LFR/`: the AOS light-field renderer (C++/OpenGL). See `LFR/README.md`.
-- [Notebook or script names]: [what each does.]
+![One-plane versus three-plane focal rendering](https://github.com/rumshaikh/computer_vision_project/assets/126322856/d6116881-486d-4e22-ac4f-4f78816b947c)
 
-## Acknowledgements
-The image-generation part builds on the AOS/LFR light-field renderer for
-Airborne Optical Sectioning. It is not my work. [Link to the original repository
-and authors.] Its original README is kept in `LFR/`.
+## Approach
+
+1. Render integral images from one or multiple focal planes.
+2. Convert images to grayscale tensors.
+3. Concatenate focal-plane inputs as model channels.
+4. Encode the images using convolutional and batch-normalization layers.
+5. Reconstruct a 512×512 human-silhouette image.
+6. Train with reconstruction loss and compare validation results.
+
+## Technologies
+
+- C++17, C, OpenGL, and GLSL
+- GLFW, GLM, and Assimp
+- Cython
+- Python and PyTorch
+- NumPy, OpenCV, Pillow, Matplotlib, and torchvision
