@@ -14,10 +14,8 @@ It includes:
 - Pretrained MSE and combined-loss model weights
 
 ## Example
-
-[Add an input and reconstructed-silhouette comparison here.]
-
-![One-plane versus three-plane focal rendering](https://github.com/rumshaikh/computer_vision_project/assets/126322856/d6116881-486d-4e22-ac4f-4f78816b947c)
+<img width="1789" height="842" alt="cv_loss" src="https://github.com/user-attachments/assets/9cdaf8c4-4645-4667-a718-7af42eb7069d" />
+<img width="1820" height="885" alt="cv_results" src="https://github.com/user-attachments/assets/1f8b78aa-fee7-4ddd-b574-4aac98e817bd" />
 
 ## Approach
 
